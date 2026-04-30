@@ -1,0 +1,23 @@
+cff-version: 1.0.0
+message: "If you use this software, please cite it as below."
+authors:
+  - family-names: "O'Gara"
+    given-names: "David"
+    orcid: "https://orcid.org/0000-0002-1957-400X"
+  - family-names: "Fadikar"
+    given-names: "Arindam"
+    orcid: "https://orcid.org/0000-0001-7396-0350"
+  - family-names: "Binois"
+    given-names: 'Micka\"{e}l'
+    orcid: "https://orcid.org/0000-0002-7225-1680"
+  - family-names: "Collier"
+    given-names: "Nicholson"
+    orcid: "https://orcid.org/0000-0002-2376-4156"
+  - family-names: "Ozik"
+    given-names: "Jonathan"
+    orcid: "https://orcid.org/0000-0002-3495-6735"
+  
+title: "WSC 2026 TOO Tutorial"
+version: 1.0.0
+date-released: 2026-04-30
+url: "https://github.com/emews/wsc2026-TOO-tutorial"
