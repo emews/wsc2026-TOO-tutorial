@@ -1,0 +1,147 @@
+
+
+* This notebook reproduces the plots for the metaRVM experiments
+
+```{python}
+
+import pandas as pd
+import numpy as np
+# -- define utility functions
+def calc_rmse(x):
+    sqdist = (x['total_exposure'] - x['total_exposure_gt']) ** 2
+    mse = sqdist.mean()
+    return mse**0.5
+def get_sims_results(experiment_id = 1):
+    result_fp = f'./metaRVM_experiments/emulator_SeedlingGP_grid_NormalizingFlows_budget_1000_results_{experiment_id}.csv'
+    sims_fp = f'./metaRVM_experiments/emulator_SeedlingGP_grid_NormalizingFlows_budget_1000_sims_{experiment_id}.csv'
+    results = pd.read_csv(result_fp,parse_dates=True)
+    results['bov'] = np.minimum.accumulate(results['Y'].values)
+    seed_lookup = pd.read_csv('metarvm/seed_lookup_table.csv')
+    results['seed'] = results['x2'].astype(int)
+    results = results.merge(seed_lookup[['seed','prop_seed']],on='seed')
+    results['prop_seed_cat'] = pd.Categorical(results['prop_seed'].astype(int),categories=(np.arange(results['prop_seed'].max())+1).astype(int))
+    
+    sims = pd.read_csv(sims_fp)
+    sims['date'] = pd.to_datetime(sims['date'])
+    sims_rmse = sims.groupby(['sim_id','hez']).apply(calc_rmse,include_groups=False).to_frame(name='rmse').reset_index().groupby('sim_id')['rmse'].mean().reset_index()
+    #results.plot(x='sim_id',y='bov')
+    results = results.merge(sims_rmse,on='sim_id')
+    return results, sims
+```
+
+
+```{python}
+import geopandas as gpd
+from shapely import wkt
+from matplotlib import colors as mcolors
+import matplotlib.cm as cm
+import matplotlib.pyplot as plt
+
+geo_df = (
+    gpd.read_file('chicago_geo/Healthy_Chicago_Equity_Zones_20260328.shp')
+        .rename(mapper = {'Equity Zon': 'Equity Zone'},
+        axis='columns')
+)
+
+hez_id_to_hez = {
+    1:'North/Central', 2: 'Near South', 3: 'Northwest',
+    4: 'Southwest', 5: 'West',6: 'Far South',7:'Uniform'
+}
+hez_to_id = {v:k for k,v in hez_id_to_hez.items()}
+
+centroids = (geo_df.groupby('Equity Zone')
+.apply(lambda x: x['geometry'].centroid,include_groups=False)
+.rename('centroid')
+.reset_index()
+.merge(pd.Series(hez_id_to_hez).to_frame(name='hcz').reset_index(names='pop_id'),left_on='Equity Zone',right_on='hcz')
+)
+rmse_cutoff = 500
+
+def get_vmin_vmax():
+    vmin = np.inf
+    vmax = 0
+    for i in range(7):
+        res = get_sims_results(experiment_id=i+1)[0]
+        res_by_acquired = (
+        res
+        .query('sim_id>350')
+        .query('rmse<@rmse_cutoff')
+        .sort_values('Y')
+        ['prop_seed_cat']
+        .value_counts(normalize=True)
+        .sort_index()
+        .rename(hez_id_to_hez)
+        .rename('Acquired Sims')
+        .to_frame(name='sim_prop')
+        .reset_index(names=['hcz'])
+        )
+        vmax = np.maximum(vmax,res_by_acquired['sim_prop'].max())
+        vmin = np.minimum(vmin,res_by_acquired['sim_prop'].min())
+    return vmin, vmax
+def get_exposure_max():
+    all_sims = []
+    for i in range(7):
+        res, sims = get_sims_results(i+1)
+        all_sims.append(sims['total_exposure_gt'].max())
+    return np.array(all_sims).max()
+    
+max_ground_truth_exposure = get_exposure_max()
+
+vmin, vmax = get_vmin_vmax()
+norm = mcolors.Normalize(vmin=vmin, vmax=vmax)
+mappable = cm.ScalarMappable(norm=norm, cmap='Reds')
+
+fig, axes = plt.subplots(figsize=(9,6),nrows=2,ncols=3)
+for i in range(6):
+    ax = axes.flat[i]
+    results, sims = get_sims_results(experiment_id=i+1)
+
+    results_by_acquired_sims = (
+            results
+            .query('sim_id>350')
+            .query('rmse<@rmse_cutoff')
+            .sort_values('Y')
+            ['prop_seed_cat']
+            .value_counts(normalize=True)
+            .sort_index()
+            .rename(hez_id_to_hez)
+            .rename('Acquired Sims')
+            .to_frame(name='sim_prop')
+            .reset_index(names=['hcz'])
+    )
+
+    ground_truth_trajectory = sims[sims['sim_id']==sims['sim_id'].min()][['date','total_exposure_gt','hez']]
+    inset = ax.inset_axes(bounds = [0.075, 0.075, 0.30, 0.30])
+    for hez, traj in ground_truth_trajectory.groupby('hez'):
+        color = 'lightgray'
+        zorder = 1
+        if hez == hez_id_to_hez[i+1]:
+            color = 'cyan'
+            zorder = 5
+        inset.plot(traj['date'],traj['total_exposure_gt'],color=color,label=None,zorder = zorder)
+        inset.xaxis.set_major_locator(plt.NullLocator())
+        inset.yaxis.set_major_locator(plt.NullLocator())
+        inset.spines[['top', 'right']].set_visible(False)
+        inset.set_facecolor('none')
+        inset.set_ylim(top=max_ground_truth_exposure)
+        
+
+    (geo_df
+    .merge(results_by_acquired_sims,right_on='hcz',left_on='Equity Zone')
+    .plot(column='sim_prop',
+          legend=False,norm=norm,cmap='Reds',vmin=vmin,vmax=vmax,edgecolor='black',ax=ax)
+    )
+
+    centroids.query(f"pop_id == {i+1}").plot(color='cyan',ax=ax,marker="*",markersize=50)
+
+    ax.xaxis.set_major_locator(plt.NullLocator())
+    ax.yaxis.set_major_locator(plt.NullLocator())
+    ax.spines[['top', 'right','left','bottom']].set_visible(False)
+    ax.set_title(hez_id_to_hez[i+1])
+#fig.subplots_adjust(wspace=0,hspace=0)
+for ax in axes.flat:
+    ax.set_aspect('auto')
+fig.subplots_adjust(wspace=0.05, hspace=0.05, left=0, right=1, bottom=0, top=1)
+cbar = fig.colorbar(mappable, ax=axes, orientation='horizontal', fraction=0.1, pad=0.01,aspect=30)
+cbar.set_label('Proportion of Accepted Simulations w/ Initial Infections in HCEZ')
+```

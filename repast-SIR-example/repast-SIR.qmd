@@ -1,1 +1,168 @@
 ### Repast SIR Example
+
+*   This notebook runs the `repastSIR` example from the paper.
+
+To start with, make sure you have a suitable environment to run this notebook. You can create the environment with
+
+```{bash}
+
+conda create adaptive-ts-env --file=env.yaml --python=3.12 
+conda activate adaptive-ts-env
+```
+
+### Import libraries
+We import several libraries provided by the above conda environment
+
+```{python}
+## -- base Python libraries
+import os
+from tempfile import NamedTemporaryFile
+import json
+import subprocess
+## -- specific to adaptive_ts
+import numpy as np
+import pandas as pd
+from scipy.stats.qmc import LatinHypercube
+from sklearn.gaussian_process.kernels import Matern, WhiteKernel
+from adaptive_ts.emulator import crnGPEmulator, GaussianProcessEmulator
+from adaptive_ts.grid import NormalizingFlowStrategy, LatinHypercubeStrategy
+from adaptive_ts.workflow import Workflow
+from adaptive_ts.dataset import Dataset
+from adaptive_ts.utils import make_grid
+```
+
+### Interacting with the repastSIR model
+
+*   The `repastSIR` model is publically available on github and can be run with `pipx`, so we define a utility function here
+
+```{python}
+
+# utility function to get repastSIR output
+def write_to_temp_json(pars):
+    '''
+    Utility function to interact with pipx SIR model
+    
+    Parameters
+    ----------
+    pars: list of dicts containinig model parameters
+
+    Returns
+    -------
+    fp: str filepath to temporary json file
+    '''
+    with NamedTemporaryFile(mode='w',dir=os.getcwd(),delete=False,delete_on_close=False,suffix='.json') as stream:
+        fp = stream.name
+        json.dump(obj=pars,fp=stream)
+    return fp
+
+def submit_payload_and_return_results(X: np.ndarray,sim_id_offset = 0):
+    '''
+    Submits payload to repastSIR venv
+
+    Parameters
+    ----------
+    X: np.ndarray of parameters
+    sim_id_offset: int simulation id to ensure unique naming of simulations
+
+    Returns
+    -------
+    dict containing:
+        Y: sum of squared errors between simulation and ground truth
+        sims: pd.DataFrame of simulations
+        tmp_file: path to temporary json file (so it can be deleted)
+
+    '''
+    pars = pd.DataFrame(X,columns=['beta','seed']).to_dict(orient='records')
+    tmp_file = write_to_temp_json(pars)
+    job_query = f'env CC=mpicc CXX=mpicxx pipx run --spec git+https://github.com/davidogara/repastSIR.git run-batch --pars {tmp_file}'
+    res = subprocess.run(args=job_query,shell=True,capture_output=True)
+    result = json.loads(res.stdout.decode('utf-8'))
+    Y, sims = np.array(result['Y']), pd.DataFrame(result['sims'])
+    sims['sim_id'] += sim_id_offset
+    # remove temporary param file
+    os.remove(tmp_file)
+    return {'Y':Y,'sims':sims,'tmp_file':tmp_file}
+
+here = os.path.dirname(__file__)
+ground_truth = pd.read_csv('repastSIR_ground_truth.csv')
+ytrue = ground_truth['I'].values
+```
+
+### Running experiment
+
+Below, we set up an initial set of simulations and define our emulators and grid strategies:
+
+*   As discussed in the paper, we compare the performance of two emulators `crnGP` (which accounts for both model parameters as well as random seeds) and the `GaussianProcessEmulator` from `scikit-learn` which only models the average behavior of the model parameters
+
+*   We also compare the performance of a simple non-adaptive strategy (`LatinHypercubeStrategy`) to an adaptive one (`NormalizingFlowStrategy`)
+
+```{python}
+lhs = LatinHypercube(d=1,rng=12345)
+kernel = Matern(length_scale= np.array([1.0])) + WhiteKernel(noise_level=1, noise_level_bounds=(1e-10, 1e2))
+
+## emulators
+
+emulators = [
+    crnGPEmulator(covtype="Matern5_2"),
+    GaussianProcessEmulator(kernel=kernel)
+]
+
+grid_strategies = [
+    LatinHypercubeStrategy(ndim=1,nseeds=20,ngrid=100,nTS_samp=30),
+    NormalizingFlowStrategy(ndim=1,nseeds=20,ref=-3,ngrid=100,nTS_samp=30)
+]
+# 100 sims to start
+seeds = np.arange(20)+1
+X = make_grid(lhs.random(5),seeds.reshape(-1,1))
+
+batch = submit_payload_and_return_results(X,sim_id_offset = 1)
+Y, sims = batch['Y'], batch['sims']
+sims0 = sims.copy()
+budget = 250
+X0, Y0 = X.copy(), Y.copy()
+```
+
+Run the experiments by looping over the emulator and grid strategies:
+
+```{python}
+output_dir = 'repastSIR_experiments'
+for emu in emulators:
+    for grid in grid_strategies:
+        all_sims = [sims0]
+        emulator, grid = emu.copy(), grid.copy()
+        emu_name, grid_name = emulator.__str__(), grid.__str__()
+        print(f'Running {emu_name}, {grid_name}')
+        base_output_file = f'{output_dir}/emulator_{emu_name}_grid_{grid_name}_budget_{budget}'
+        results_file = base_output_file + "_results.csv"
+        sims_file = base_output_file + "_sims.csv"
+        workflow = Workflow(
+            emulator = emulator,
+            grid_strategy = grid,
+            rng = 123,
+            budget = budget
+        )
+        data = Dataset(X=X0,Y=Y0)
+        nsims = len(Y0)
+        i = 0
+        while nsims < workflow.budget:
+            X, Y = data.X, data.Y
+            model = workflow.fit_surrogate(X,Y)
+            print(f'>> fit surrogate')
+            newX = workflow.sample_grid_strategy()
+            print(f'>> sampled grid')
+            new_out = submit_payload_and_return_results(newX,sim_id_offset = nsims + 1)
+            print(f"Iter {i+1} batch size {newX.shape[0]}")
+            i+=1
+            all_sims.append(new_out['sims'])
+            newY = new_out['Y']
+            data.append(X=newX,Y=newY)
+            nsims += len(newY)
+        data.data['emulator'] = emu_name
+        data.data['grid'] = grid_name
+        
+        data.data.to_csv(results_file,index=False)
+        sims_out = pd.concat(all_sims)
+        sims_out['emulator'] = emu_name
+        sims_out['grid'] = grid_name
+        sims_out.to_csv(sims_file,index=False)
+```

@@ -1,0 +1,169 @@
+---
+title: "Plot SIR Experiments"
+format: html
+---
+
+*   This notebook reproduces the plots in the repastSIR experiments
+
+```{python}
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+from glob import glob
+
+results_files = sorted(glob('repastSIR_experiments/*_budget_250_results.csv'))
+
+data = pd.concat([
+    pd.read_csv(file) for file in results_files
+]).query('sim_id<=250')
+
+data['rmse'] = (data['Y_native'] / 101)**0.5
+data['experiment'] = data['emulator'] + ' (' + data['grid'] + ')'
+
+colors = {'crnGP':'tab:blue','sklearnGP':'tab:orange'}
+linestyles = {'LHSGrid':'dashed','NormalizingFlows':'solid'}
+
+def plot_bov(fig=None, ax = None):
+    if fig is None and ax is None:
+        fig, ax = plt.subplots(figsize=(6,4))
+    for emulator_grid, sims in data.groupby(['emulator','grid']):
+        emu, grid = emulator_grid
+        group = f"{emu} ({grid})"
+        sims['bov'] = np.minimum.accumulate(sims['Y'])
+        ax.plot(sims['sim_id'],sims['bov'],color=colors[emu],linestyle=linestyles[grid])
+    
+    ax.set_xlabel('Simulation ID')
+    ax.set_ylabel('Best Observed Value')
+    #ax.legend(edgecolor='black')
+    return fig, ax
+plot_bov()
+```
+
+
+```{python}
+def plot_rmse_buckets(fig = None, ax = None):
+    if fig is None and ax is None:
+        fig, ax = plt.subplots(figsize=(6,4))
+    buckets = [20,25,30,35,40,45,50]
+    data_wide = data[['sim_id','rmse','experiment']].pivot_table(index='sim_id',columns='experiment',values='rmse')
+    results = []
+    for bucket in buckets:
+        res = {}
+        res['cutoff'] = bucket
+        for experiment in data_wide.columns:
+            res[experiment] = (data_wide[experiment] < bucket).mean()
+        results.append(res)
+    data_long = pd.DataFrame(results).melt(id_vars=['cutoff'])
+    hatches = {'LHSGrid':'///','NormalizingFlows':None}
+    
+    df_bar = pd.DataFrame(results)
+
+    def exp2_emu_grid(experiment): 
+        res = (
+            pd.DataFrame([{'experiment':experiment}])
+            .merge(data[['experiment','emulator','grid']],on=['experiment'])
+            .drop_duplicates()
+            .set_index('experiment').to_dict(orient='records')[0]
+        )
+        return res['emulator'], res['grid']
+
+    pivot = np.arange(len(df_bar['cutoff'])) # pivot points for bars/ticks
+    w = 0.2
+    bars = [[p + k*w for p in pivot] for k in (-1.5, -0.5, 0.5, 1.5)]
+    for i, (experiment, value) in enumerate(df_bar.drop(columns='cutoff').to_dict(orient='list').items()):
+        value = np.clip(a=value,a_min=1e-6,a_max=None)
+        emulator, grid = exp2_emu_grid(experiment)
+        color = colors[emulator]
+        hatch = hatches[grid]
+        edgecolor = color if hatch is not None else None
+        color = 'white' if hatch is not None else color
+        ax.bar(bars[i],value,w,color=color,edgecolor=edgecolor,hatch=hatch,label=experiment)
+
+    ax.set_xticks(pivot,df_bar['cutoff'])
+    ax.set_xlabel('RMSE Cutoff')
+    ax.set_ylabel('Proportion of Sims under Cutoff')
+    #ax.legend()
+plot_rmse_buckets()
+```
+
+```{python}
+
+def plot_sims(fig=None,axs=None):
+    # plot sims with rmse less than 20
+    if fig is None and axs is None:
+        fig, axs = plt.subplots(figsize=(9,6),nrows=2,ncols=2,sharex=True,sharey=True)
+        
+    sims_files = [file.replace('_results.csv','_sims.csv') for file in results_files]
+    sims = pd.concat([
+        pd.read_csv(file) for file in sims_files]
+    )
+    ground_truth = (
+        pd.read_csv('./repastSIR_ground_truth.csv').assign(gt = lambda x: x['I'])
+        [['tick','gt']]
+    )
+    sims = sims.merge(ground_truth,on='tick')
+    def calc_rmse(x):
+        diff = x['I'] - x['gt']
+        return ((diff**2).mean())**0.5
+    sims_rmse = (
+        sims.groupby(['emulator','grid','sim_id'])
+        .apply(calc_rmse,include_groups=False)
+        .to_frame(name='rmse').reset_index()
+    )
+
+    sims = sims.merge(sims_rmse,on=['emulator','grid','sim_id'])
+
+    rmse_thresh = 20
+    sims_traj = sims.query('rmse <= @rmse_thresh')
+    
+    counter = 0
+
+    for group, _sims in sims_traj.groupby(['emulator','grid']):
+        emu, grid = group
+        ax = axs[counter]
+        use_label = True
+        for i, sim in _sims.groupby('sim_id'):
+            label = f"{emu} ({grid})" if use_label else None
+            ax.plot(
+            sim['tick'],sim["I"],color=colors[emu],linestyle=linestyles[grid],
+            label=None,alpha=0.6)
+            use_label = False
+
+        ax.plot(sim['tick'],sim["gt"],color='black',label='Data' if counter == 0 else None,
+        alpha=1.0)
+        ax.set_xlabel('Tick')
+        ax.set_ylabel('Incident Infections')
+        counter +=1
+    return fig
+
+
+```
+
+
+```{python}
+from matplotlib.transforms import ScaledTranslation
+
+custom_settings = {
+    'axes.labelsize': 18,    # Font size of x and y labels
+    'axes.titlesize': 22,    # Font size of the axes title
+    'xtick.labelsize': 15,   # Font size of x-axis tick labels
+    'ytick.labelsize': 15    # Font size of y-axis tick labels
+}
+with plt.rc_context(custom_settings):
+    fig, ax = plt.subplot_mosaic(
+        mosaic=[['a', 'a','b','b'], ['c','d','e','f']],
+        figsize=(16,10),layout='constrained')
+
+    plot_bov(fig,ax=ax['a'])
+    plot_rmse_buckets(fig,ax['b'])
+    plot_sims(fig=fig, axs = (ax['c'],ax['d'],ax['e'],ax['f']))
+    fig.legend(ncols=5,loc='upper center',edgecolor='black',bbox_to_anchor=(0.5,1.05),fontsize='x-large')
+    
+    for label, _ax in ax.items():
+        _ax.text(
+            0.0, 1.0, label + ')', 
+            transform=(_ax.transAxes + ScaledTranslation(-35/72, +0/72, fig.dpi_scale_trans)),
+            fontsize=22, va='bottom', fontfamily='sans-serif')
+
+```
+
