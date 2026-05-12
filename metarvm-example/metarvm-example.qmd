@@ -59,7 +59,7 @@ def make_shell_cmd(GROUND_TRUTH_ID,INPUT_JSON):
     cmd: string that is used as the shell command to run metarvm
 
     '''
-    cmd = f"docker run -it run-metarvm Rscript metarvm/run_sims_cmd.R --json '{INPUT_JSON}' --prop_seed {GROUND_TRUTH_ID}"
+    cmd = f"docker run dogara/run-metarvm Rscript run_sims_cmd.R --json '{INPUT_JSON}' --prop_seed {GROUND_TRUTH_ID}"
     return cmd
 
 def submit_payload_and_return_results(X: np.ndarray,sim_id_offset = 0):
