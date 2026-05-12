@@ -1,0 +1,14 @@
+adaptive-ts==0.0.1
+botorch==0.17.2
+gpytorch==1.15.2
+grpcio==1.78.0
+hetgpy==1.0.4
+linear-operator==0.6.1
+matplotlib==3.10.7
+nflows==0.14
+numpy==2.3.0
+opt-einsum==3.4.0
+pyyaml==6.0.3
+scikit-learn==1.8.0
+seaborn==0.13.2
+torch==2.9.1
