@@ -3,7 +3,12 @@ title: "Plot SIR Experiments"
 format: html
 ---
 
-*   This notebook reproduces the plots in the repastSIR experiments
+This notebook reproduces the plots in the repastSIR experiments.
+
+We plot three key outcomes:
+*   The "best observed value" (bov) across simulations. In this case, this is the cumulative minimum, as the objective function is the sum of squared errors between simulations and the ground truth.
+*   The proportion of simulations below an RMSE threshold. This is a measure of how many trajectories are considered ''acceptable'', as well as how efficient the algorithm is in obtaining the trajectories
+*   The actual simulated trajectories, to confirm that the ones with low RMSE actual recover the observed dynamics.
 
 ```{python}
 import pandas as pd
@@ -11,7 +16,9 @@ import numpy as np
 import matplotlib.pyplot as plt
 from glob import glob
 
-results_files = sorted(glob('repastSIR_experiments/*_budget_250_results.csv'))
+results_files = sorted(
+    glob('repastSIR_experiments/*_budget_250_results.csv')
+)
 
 data = pd.concat([
     pd.read_csv(file) for file in results_files
