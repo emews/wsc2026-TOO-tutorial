@@ -37,8 +37,9 @@ from matplotlib import colors as mcolors
 import matplotlib.cm as cm
 import matplotlib.pyplot as plt
 
+# available from https://data.cityofchicago.org/Health-Human-Services/Health-Equity-Zone-Map-color-coded/shdw-pten
 geo_df = (
-    gpd.read_file('chicago_geo/Healthy_Chicago_Equity_Zones_20260328.shp')
+    gpd.read_file('chicago_geo/Healthy_Chicago_Equity_Zones.shp')
         .rename(mapper = {'Equity Zon': 'Equity Zone'},
         axis='columns')
 )
