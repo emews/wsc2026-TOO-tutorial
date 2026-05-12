@@ -3,10 +3,17 @@ title: "repastSIR Example Figure 1"
 format: html
 ---
 
-*   This notebook reproduces the plot in Figure 1 of the paper.
+This notebook reproduces the plot in Figure 1 of the paper.
 
 
-*   First, we read in the simulations and define some utility functions
+## Experimental Setup
+
+This example uses the `repastSIR` model, an agent-based SIR model of agents moving on a two-dimensional grid with dimensions [0,50]. We explored the effect of varying the per-contact infection probability $\beta$ and the index case location `seed` which is the index case's offset from the center along the right diagonal (for example, a seed of 0 places the index case in the center at x,y = (25,25) and a seed of 5 places the index at (30,30)).
+
+To create this experiment, we ran a set of simulations varying $\beta \in [0.03,0.15]$ and `seed` from [0,1,...,19]. For our ''ground truth'' combination, we chose a beta value near the middle ($\beta = 0.06918367346938775$) and a seed of 0.
+
+We also define a utility function to calculate the root mean-squared-error (RMSE) between the simulations and the ground truth. We define an RMSE cutoff of 40 to mean that a simulation trajectory is ''close'' to the ground truth. In practice, this cutoff varies as a function of the research question, available data, and various sources of uncertainty, to name a few items.
+
 ```{python}
 import pandas as pd
 import numpy as np
@@ -34,7 +41,9 @@ rmse_cutoff = 40
 ```
 
 
-*   Then, we plot the results:
+*   Then, we plot the results: using our RMSE cutoff, we show all of the "close" simulations by each $\beta$ parameter. A clear pattern emerges that as the index case gets farther from the center, the $\beta$ parameter compensates by increasing. Intuitively, individuals closer to the center can reach more locations, and thus have a higher chance to mix with other agents relative to ones who begin further away, especially at the early stages of a simulation.
+
+*   We also highlight two individual trajectories from seed 5 and seed 15 to show that even far away seeds can create trajectories that appear similar to the ground truth.
 
 ```{python}
 
@@ -70,11 +79,10 @@ def plot_sim_results(ax):
     ax['b)'].set_xticks(np.arange(0,21,5))
 
     # plot interpoloation
-    # fit a GP
-    spline_data = sims_closest_last_tick.groupby(['seed_int'])['beta'].mean().reset_index()
+    reg_data = sims_closest_last_tick.groupby(['seed_int'])['beta'].mean().reset_index()
 
-    result = linregress(x=spline_data['seed_int'].values,
-                        y=spline_data['beta'].values)
+    result = linregress(x=reg_data['seed_int'].values,
+                        y=reg_data['beta'].values)
     xgrid = np.linspace(0,20,100)
     preds = result.slope*xgrid + result.intercept
     ax['b)'].plot(xgrid,preds,color='tab:blue',linestyle='dashed',alpha=0.25)
