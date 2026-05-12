@@ -2,6 +2,10 @@
 This repository contains the data and code for the advanced tutorial paper: Trajectory-Oriented Optimization via Adaptive Thompson Sampling and
 Grid Refinement: A Tutorial with the adaptive_ts Package
 
+Please see the following sub-directories which walk through the experiments and analysis in the paper:
+*   [repast-SIR-example](./repast-SIR-example/): Shows the example repastSIR model and experiments
+*   [metarvm-example](./metarvm-example/): Shows the metaRVM case study
+
 
 ## Dependencies 
 
@@ -54,6 +58,6 @@ docker pull dogara/run-metarvm:tutorial
 For questions, please feel free to open an issue or contact: 
 
 David O'Gara\
-Decision and Infrastructre Sciences | Modeling, Simulation, and High-Performance Computing \
+Decision and Infrastructure Sciences | Modeling, Simulation, and High-Performance Computing \
 Argonne National Laboratory  \
 dogara@anl.gov
