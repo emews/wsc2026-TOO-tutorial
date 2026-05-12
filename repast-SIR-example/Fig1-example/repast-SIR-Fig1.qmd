@@ -1,0 +1,138 @@
+---
+title: "repastSIR Example Figure 1"
+format: html
+---
+
+*   This notebook reproduces the plot in Figure 1 of the paper.
+
+
+*   First, we read in the simulations and define some utility functions
+```{python}
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.stats import linregress
+from matplotlib.transforms import ScaledTranslation
+from matplotlib import colors
+
+sims = pd.read_csv('sims.csv')
+
+# run number 321 beta ~ 0.07
+bench = sims.query('beta >= 0.069 and beta <= 0.070 and seed_int==0').copy().assign(gt = lambda x: x['I']).sort_values('tick')
+
+def calc_rmse(x):
+    diff = x['I'] - x['gt']
+    return ((diff**2).mean())**0.5
+sims_rmse = (sims
+             .merge(bench[['tick','gt']],on=['tick'])
+             .groupby(['run_number','seed'])
+             .apply(calc_rmse,include_groups=False)
+            .reset_index(name='rmse')
+    )
+highlighted_seeds = [5,15]
+rmse_cutoff = 40
+```
+
+
+*   Then, we plot the results:
+
+```{python}
+
+def plot_sim_results(ax):
+    tmax = sims['tick'].max()
+    
+    closest_runs = sims_rmse.query('rmse<@rmse_cutoff').copy()
+    
+    highlighted_runs = closest_runs.query('seed == @highlighted_seeds').sort_values('rmse').groupby('seed').apply(lambda x: x.nsmallest(1,'rmse'),include_groups=False).reset_index()
+
+    sims_closest = sims.merge(closest_runs,on=['run_number','seed']).sort_values('tick')
+    sims_highlighted = sims.merge(highlighted_runs,on=['run_number','seed']).sort_values('tick')
+
+    sims_closest_last_tick = sims_closest.query('tick==@tmax').sort_values('seed_int')
+    sims_highlighted_last_tick = sims_highlighted.query('tick==@tmax')
+    bench_last_tick = bench.query('tick==@tmax')
+
+    ax['b)'].scatter(sims_closest_last_tick['seed_int'],sims_closest_last_tick['beta'],color='tab:blue',alpha=0.25,label='All Simulations')
+    ax['b)'].scatter(sims_highlighted_last_tick['seed_int'],sims_highlighted_last_tick['beta'],color='tab:orange',label = 'Chosen Simulations')
+
+    for idx, sim in sims_closest.groupby('run_number'):
+        ax['c)'].plot(sim['tick'],sim['I'],alpha=0.05,color='tab:blue')
+
+    for idx, sim in sims_highlighted.groupby('run_number'):
+        ax['c)'].plot(sim['tick'],sim['I'],alpha=1.0,color='tab:orange')
+
+
+
+    # Plot Ground Truth
+    ax['b)'].scatter(bench_last_tick['seed_int'],bench_last_tick['beta'],color='black',label='Ground Truth')
+    ax['c)'].scatter(bench['tick'],bench['gt'],color='black')
+
+    ax['b)'].set_xticks(np.arange(0,21,5))
+
+    # plot interpoloation
+    # fit a GP
+    spline_data = sims_closest_last_tick.groupby(['seed_int'])['beta'].mean().reset_index()
+
+    result = linregress(x=spline_data['seed_int'].values,
+                        y=spline_data['beta'].values)
+    xgrid = np.linspace(0,20,100)
+    preds = result.slope*xgrid + result.intercept
+    ax['b)'].plot(xgrid,preds,color='tab:blue',linestyle='dashed',alpha=0.25)
+    # Labels
+    ax['b)'].set_xlabel('Seed (Distance of Index Case from Origin)')
+    ax['b)'].set_ylabel(r'$\beta$',math_fontfamily='cm')
+    ax['c)'].set_xlabel('Tick')
+    ax['c)'].set_ylabel('Infections')
+    return ax
+
+def plot_sim_positions(ax):
+
+    agent_positions = (
+        pd.read_csv('agent_positions_tick_0.csv')
+        .drop_duplicates(subset=['pt_x','pt_y'])
+        )
+    agent_positions['color'] = len(agent_positions)*[colors.to_rgba('tab:blue',alpha=0.5)]
+    
+
+    mask1 = (agent_positions['pt_x']==agent_positions['pt_y']) & (agent_positions['pt_x'] == 25)
+    mask2 = (agent_positions['pt_x']==agent_positions['pt_y']) & (agent_positions['pt_x'] == 25 + int(highlighted_seeds[0]))
+    mask3 = (agent_positions['pt_x']==agent_positions['pt_y']) & (agent_positions['pt_x'] == 25 + int(highlighted_seeds[1]))
+    agent_positions.loc[mask1,'color'] = 'black'
+    agent_positions.loc[mask2,'color'] = 'tab:orange'
+    agent_positions.loc[mask3,'color'] = 'tab:orange'
+
+    ax.scatter(agent_positions['pt_x'],agent_positions['pt_y'],c=agent_positions['color'])
+    ax.set_xticks(np.arange(0,55,5))
+    ax.set_yticks(np.arange(0,55,5))
+    ax.set_xlim([-0.5,50.5])
+    ax.set_ylim([-0.5,50.5])
+    return ax
+
+fig, ax = plt.subplot_mosaic(
+    mosaic=[['a)', 'b)'],
+            ['a)','c)']],
+    figsize=(10,5),
+    layout='constrained'
+)
+ax = plot_sim_results(ax)
+axc = plot_sim_positions(ax['a)'])
+ax['a)'].set_xlabel('X')
+ax['a)'].set_ylabel('Y')
+#fig.legend(ncols=3,edgecolor='black',loc='upper center',bbox_to_anchor = (0.5,1.06))
+
+
+for label, _ax in ax.items():
+    # Use ScaledTranslation to put the label
+    # - at the top left corner (axes fraction (0, 1)),
+    # - offset 20 pixels left and 7 pixels up (offset points (-20, +7)),
+    # i.e. just outside the axes.
+    _ax.text(
+        0, 1, label, transform=(
+            _ax.transAxes + ScaledTranslation(-35/72, +0/72, fig.dpi_scale_trans)),
+        fontsize='xx-large', va='bottom', fontfamily='sans-serif')
+# re-order legend
+handles, labels = ax['b)'].get_legend_handles_labels()
+order = [1,0,2]
+fig.legend([handles[idx] for idx in order],[labels[idx] for idx in order],
+           ncols=3,edgecolor='black',loc='lower center',bbox_to_anchor = (0.5,-0.095),fontsize='large')
+```
