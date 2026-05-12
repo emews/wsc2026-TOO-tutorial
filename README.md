@@ -30,8 +30,14 @@ conda activate adaptive-ts-env
 instructions are available at https://pipx.pypa.io/stable/how-to/install-pipx/
 
 ### R
-*  To run the `MetaRVM` case study
+*  To run the `MetaRVM` case study, you will need the following dependencies, which are included in the Docker image (see below)
 
+```{r}
+# install from CRAN
+install.packages(c("data.table", "odin", "devtools","pkgbuild","dde","optparse","jsonlite"))
+# install from github
+devtools::install_github('RESUME-EPI/MetaRVM@main',force=T,upgrade = "never")
+```
 ### Docker
 
 To run the `metaRVM` case study in an isolated environment, one can use Docker. Docker install instructions are available here: https://docs.docker.com/desktop/
