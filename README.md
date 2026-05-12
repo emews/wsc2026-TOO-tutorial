@@ -5,7 +5,9 @@ Grid Refinement: A Tutorial with the adaptive_ts Package
 
 ## Dependencies 
 
-*   This repository requires several dependenices
+*   This repository requires several dependencies, which are detailed below
+
+*   Any supporting data for the examples is archived via Zenodo: https://doi.org/10.5281/zenodo.20139906
 
 ### Python
 *   We recommend installing in a virtual environment like `venv` (and using `requirements.txt`) or 

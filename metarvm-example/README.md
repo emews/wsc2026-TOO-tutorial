@@ -6,6 +6,6 @@
 
 *   To run _all_ of the experiments appearing in the paper, use the script `run.sh` found in this directory
 
-*   Data for the experiments are available at [[Zenodo link]]
+*   Data for the experiments are available at https://doi.org/10.5281/zenodo.20139906
 
 *   Supporting files to run MetaRVM are available in the `metarvm` directory
