@@ -24,5 +24,5 @@ And the additional experiment files:
 *   `ground_truth_rng_streams.yaml`: random number streams used to generate the "ground truth" simulations which are available in `sims_ground_truth_multiple.csv`
 
 ### Using Docker
-*   We also provide a docker image in case users wish to run the R experiments in an isolate environment
-*   The Dockerfile also contains the dependencies
+*   We also provide a docker image in case users wish to run the R experiments in an isolated environment
+*   The Dockerfile also contains the R dependencies
