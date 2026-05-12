@@ -47,7 +47,7 @@ docker pull dogara/run-metarvm:tutorial
 
 For questions, please feel free to open an issue or contact: 
 
-David O'Gara
-Decision and Infrastructre Sciences | Modeling, Simulation, and High-Performance Computing
-Argonne National Laboratory
+David O'Gara\
+Decision and Infrastructre Sciences | Modeling, Simulation, and High-Performance Computing \
+Argonne National Laboratory  \
 dogara@anl.gov
