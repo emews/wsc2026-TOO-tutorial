@@ -1,0 +1,29 @@
+[project]
+name = "wsc2026-too-tutorial"
+version = "0.1.0"
+description = "Paper results and worked example for adaptive_ts tutorial"
+readme = "README.md"
+authors = [
+    { name = "David O'Gara", email = "dogara@anl.gov" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "adaptive-ts",
+    "botorch>=0.18.1",
+    "geopandas>=1.2.1",
+    "gpytorch>=1.15.2",
+    "jupyter>=1.1.1",
+    "nflows>=0.14",
+    "numba>=0.68.1",
+    "seaborn>=0.13.2",
+]
+
+[project.scripts]
+wsc2026-too-tutorial = "wsc2026_too_tutorial:main"
+
+[build-system]
+requires = ["uv_build>=0.12.8,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+adaptive-ts = { git = "https://github.com/emews/adaptive-ts.git" }
